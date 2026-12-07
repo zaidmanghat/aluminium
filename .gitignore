@@ -1,0 +1,20 @@
+# Python / Django
+__pycache__/
+*.py[cod]
+*$py.class
+venv/
+.venv/
+*.sqlite3
+backend/.env
+backend/media/
+backend/staticfiles/
+
+# Node / Vite
+node_modules/
+frontend/dist/
+frontend/.env
+
+# Local dev PostgreSQL data dir
+.pgdata/
+*.log
+.DS_Store
