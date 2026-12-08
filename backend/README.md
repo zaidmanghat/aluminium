@@ -20,9 +20,9 @@
    ```
 
 ## API Documentation
-- Swagger UI: `http://127.0.0.1:8000/api/v1/docs/`
-- ReDoc: `http://127.0.0.1:8000/api/v1/redoc/`
-- OpenAPI JSON Schema: `http://127.0.0.1:8000/api/v1/schema/`
+- Swagger UI: `https://aluminium-ij8q.vercel.app//api/v1/docs/`
+- ReDoc: `https://aluminium-ij8q.vercel.app//api/v1/redoc/`
+- OpenAPI JSON Schema: `https://aluminium-ij8q.vercel.app//api/v1/schema/`
 
 ## Running Tests
 ```bash
