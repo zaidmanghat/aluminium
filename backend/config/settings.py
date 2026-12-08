@@ -7,7 +7,10 @@ from dotenv import load_dotenv
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
-API__KEY = os.getenv('API__KEY', 'django-insecure-change-me')
+SECRET_KEY = (
+    (os.getenv('SECRET_KEY') or os.getenv('API__KEY') or '').strip()
+    or 'aluworks-fallback-secret-key-change-in-production'
+)
 DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
 ALLOWED_HOSTS = [
     h.strip()
