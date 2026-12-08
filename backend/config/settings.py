@@ -125,15 +125,22 @@ MEDIA_ROOT = BASE_DIR / 'media'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 CORS_ALLOWED_ORIGINS = [
-    o.strip() for o in os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',') if o.strip()
+    o.strip()
+    for o in os.getenv(
+        'CORS_ALLOWED_ORIGINS',
+        'http://localhost:5173,http://127.0.0.1:5173,https://aluminium-tau.vercel.app',
+    ).split(',')
+    if o.strip()
 ]
+if 'https://aluminium-tau.vercel.app' not in CORS_ALLOWED_ORIGINS:
+    CORS_ALLOWED_ORIGINS.append('https://aluminium-tau.vercel.app')
 if os.getenv('CORS_ALLOW_VERCEL_ORIGINS', 'True').lower() in ('true', '1', 'yes'):
     CORS_ALLOWED_ORIGIN_REGEXES = [r'^https://.*\.vercel\.app$']
 CORS_ALLOW_CREDENTIALS = True
 
 CSRF_TRUSTED_ORIGINS = [
     o.strip()
-    for o in os.getenv('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app').split(',')
+    for o in os.getenv('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app,https://aluminium-tau.vercel.app').split(',')
     if o.strip()
 ] + CORS_ALLOWED_ORIGINS
 
