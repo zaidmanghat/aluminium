@@ -25,7 +25,7 @@ $env:DATABASE_URL="postgresql://user:password@your-neon-host/neondb?sslmode=requ
 1. Go to **Vercel Dashboard → Add New Project** and import your GitHub repository.
 2. Set **Root Directory** to `backend`.
 3. Add these **Environment Variables**:
-   - `SECRET_KEY` — a long random string
+   - `API__KEY` — a long random string
    - `DEBUG` = `False`
    - `DATABASE_URL` = your Neon/Supabase pooled PostgreSQL URI
    - `DB_SSL_REQUIRE` = `True`
@@ -44,7 +44,7 @@ $env:DATABASE_URL="postgresql://user:password@your-neon-host/neondb?sslmode=requ
 2. Set **Root Directory** to `frontend`.
 3. Framework Preset: **Vite** (auto-detected).
 4. Add **Environment Variable**:
-   - `VITE_API_BASE_URL` = `https://<your-backend-project>.vercel.app/api/v1`
+   - `API_BASE_URL` = `https://<your-backend-project>.vercel.app/api/v1`
 5. Click **Deploy**.
 
 > **Important Note on Media Uploads:** Vercel Serverless functions use a read-only ephemeral filesystem, so local `MEDIA_ROOT` uploads (company logos, expense receipts) will not persist across deployments. For persistent file uploads in production, connect **Cloudinary**, **Supabase Storage**, or **AWS S3** via `django-storages`.

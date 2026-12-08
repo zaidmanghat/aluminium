@@ -1,7 +1,7 @@
 # AluWorks Manager — Frontend (React.js + Vite + MUI + RTK Query)
 
 ## Setup
-1. Copy `.env.example` to `.env` and set `VITE_API_BASE_URL=http://127.0.0.1:8000/api/v1`.
+1. Copy `.env.example` to `.env` and set `API_BASE_URL=http://127.0.0.1:8000/api/v1`.
 2. Install dependencies:
    ```bash
    npm install --legacy-peer-deps
