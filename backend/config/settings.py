@@ -142,6 +142,8 @@ def _normalize_origin(raw: str) -> str:
     return ''
 
 
+FRONTEND_URL = _normalize_origin(os.getenv('FRONTEND_URL', 'https://aluminium-tau.vercel.app'))
+
 CORS_ALLOWED_ORIGINS = list(
     dict.fromkeys(
         filter(
@@ -153,7 +155,7 @@ CORS_ALLOWED_ORIGINS = list(
                     'http://localhost:5173,http://127.0.0.1:5173,https://aluminium-tau.vercel.app',
                 ).split(',')
             ]
-            + ['https://aluminium-tau.vercel.app'],
+            + [FRONTEND_URL, 'https://aluminium-tau.vercel.app'],
         )
     )
 )

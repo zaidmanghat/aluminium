@@ -1,7 +1,9 @@
 import { createApi, fetchBaseQuery } from '@reduxjs/toolkit/query/react';
 import { logoutState, setCredentials } from '../features/auth/authSlice';
 
-const BASE_URL = import.meta.env.API_BASE_URL || 'https://aluminium-ij8q.vercel.app//api/v1';
+const BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'https://aluminium-ij8q.vercel.app/api/v1'
+).replace(/\/+$/, '');
 
 const rawBaseQuery = fetchBaseQuery({
   baseUrl: BASE_URL,
