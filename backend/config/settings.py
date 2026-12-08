@@ -124,25 +124,53 @@ MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-CORS_ALLOWED_ORIGINS = [
-    o.strip()
-    for o in os.getenv(
-        'CORS_ALLOWED_ORIGINS',
-        'http://localhost:5173,http://127.0.0.1:5173,https://aluminium-tau.vercel.app',
-    ).split(',')
-    if o.strip()
-]
-if 'https://aluminium-tau.vercel.app' not in CORS_ALLOWED_ORIGINS:
-    CORS_ALLOWED_ORIGINS.append('https://aluminium-tau.vercel.app')
+from urllib.parse import urlparse
+
+
+def _normalize_origin(raw: str) -> str:
+    val = raw.strip().rstrip('/')
+    if not val:
+        return ''
+    if '://' not in val:
+        val = f'https://{val}'
+    parsed = urlparse(val)
+    if parsed.scheme and parsed.netloc:
+        return f'{parsed.scheme}://{parsed.netloc}'
+    return ''
+
+
+CORS_ALLOWED_ORIGINS = list(
+    dict.fromkeys(
+        filter(
+            None,
+            [
+                _normalize_origin(o)
+                for o in os.getenv(
+                    'CORS_ALLOWED_ORIGINS',
+                    'http://localhost:5173,http://127.0.0.1:5173,https://aluminium-tau.vercel.app',
+                ).split(',')
+            ]
+            + ['https://aluminium-tau.vercel.app'],
+        )
+    )
+)
 if os.getenv('CORS_ALLOW_VERCEL_ORIGINS', 'True').lower() in ('true', '1', 'yes'):
     CORS_ALLOWED_ORIGIN_REGEXES = [r'^https://.*\.vercel\.app$']
 CORS_ALLOW_CREDENTIALS = True
 
-CSRF_TRUSTED_ORIGINS = [
-    o.strip()
-    for o in os.getenv('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app,https://aluminium-tau.vercel.app').split(',')
-    if o.strip()
-] + CORS_ALLOWED_ORIGINS
+CSRF_TRUSTED_ORIGINS = list(
+    dict.fromkeys(
+        filter(
+            None,
+            [
+                o.strip().rstrip('/')
+                for o in os.getenv('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app,https://aluminium-tau.vercel.app').split(',')
+                if o.strip()
+            ]
+            + CORS_ALLOWED_ORIGINS,
+        )
+    )
+)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
