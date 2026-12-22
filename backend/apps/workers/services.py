@@ -1,3 +1,4 @@
+import calendar
 from datetime import date
 from decimal import Decimal
 from django.core.exceptions import ValidationError
@@ -22,6 +23,8 @@ def get_worker_outstanding_advance(worker: Worker) -> Decimal:
 
 @transaction.atomic
 def give_worker_advance(*, worker: Worker, advance_date: date, amount, account, installment_amount=Decimal('0.00'), notes='', user=None) -> WorkerAdvance:
+    if worker.status != 'ACTIVE':
+        raise ValidationError(f"Cannot issue a new advance to inactive worker '{worker.name}'.")
     amt = quantize_money(amount)
     if amt <= Decimal('0.00'):
         raise ValidationError('Advance amount must be greater than zero.')
@@ -62,11 +65,21 @@ def give_worker_advance(*, worker: Worker, advance_date: date, amount, account, 
     )
 
     log_audit(user, 'WORKER_ADVANCE', 'Worker', worker.id, after_data={'amount': str(amt)})
+
+    # If a DRAFT salary sheet already exists for this advance's month/year, recalculate it so the advance is reflected
+    draft_sheet = SalarySheet.objects.filter(
+        worker=worker,
+        month=advance_date.month,
+        year=advance_date.year,
+        status='DRAFT',
+    ).first()
+    if draft_sheet:
+        recalculate_salary_sheet(sheet=draft_sheet)
+
     return adv
 
 
-@transaction.atomic
-def generate_salary_sheet(
+def _compute_salary_components(
     *,
     worker: Worker,
     month: int,
@@ -75,14 +88,12 @@ def generate_salary_sheet(
     other_deduction=Decimal('0.00'),
     manual_advance_recovery=None,
     piece_or_project_earned=None,
-    user=None,
-) -> SalarySheet:
-    if SalarySheet.objects.filter(worker=worker, month=month, year=year).exists():
-        raise ValidationError(f"Salary sheet for {worker.name} ({month:02d}/{year}) already exists.")
-
+) -> dict:
+    total_working_days = calendar.monthrange(year, month)[1]
     atts = list(Attendance.objects.filter(worker=worker, attendance_date__month=month, attendance_date__year=year))
     present_days = Decimal('0.0')
     absent_days = Decimal('0.0')
+    leave_days = Decimal('0.0')
     overtime_hours = Decimal('0.00')
 
     for a in atts:
@@ -93,6 +104,8 @@ def generate_salary_sheet(
             absent_days += Decimal('0.5')
         elif a.status == 'ABSENT':
             absent_days += Decimal('1.0')
+        elif a.status == 'LEAVE':
+            leave_days += Decimal('1.0')
         overtime_hours += a.overtime_hours
 
     basic_salary = quantize_money(worker.salary_rate)
@@ -112,40 +125,97 @@ def generate_salary_sheet(
     bonus_val = quantize_money(bonus)
     other_ded_val = quantize_money(other_deduction)
 
-    gross_before_advance = quantize_money(max(Decimal('0.00'), earned_salary + overtime_amount + bonus_val - other_ded_val))
+    gross_salary = quantize_money(earned_salary + overtime_amount + bonus_val)
+    payable_before_advance = quantize_money(max(Decimal('0.00'), gross_salary - other_ded_val))
 
-    # Automatic advance recovery capped by outstanding advance & gross payable
+    # Automatic advance recovery capped by outstanding advance & payable amount
     outstanding_adv = get_worker_outstanding_advance(worker)
     if manual_advance_recovery is not None:
-        adv_recovery = min(quantize_money(manual_advance_recovery), outstanding_adv, gross_before_advance)
+        adv_recovery = min(quantize_money(manual_advance_recovery), outstanding_adv, payable_before_advance)
     else:
-        # Use configured installment_amount sum if set, otherwise recover up to outstanding_adv
         installment_sum = sum(
             (adv.installment_amount if adv.installment_amount > 0 else adv.outstanding_amount)
             for adv in WorkerAdvance.objects.filter(worker=worker)
             if adv.outstanding_amount > 0
         )
-        adv_recovery = min(quantize_money(installment_sum), outstanding_adv, gross_before_advance)
+        adv_recovery = min(quantize_money(installment_sum), outstanding_adv, payable_before_advance)
 
-    net_payable = quantize_money(max(Decimal('0.00'), gross_before_advance - adv_recovery))
+    adv_recovery = quantize_money(adv_recovery)
+    net_payable = quantize_money(max(Decimal('0.00'), payable_before_advance - adv_recovery))
+
+    return {
+        'total_working_days': total_working_days,
+        'present_days': present_days,
+        'absent_days': absent_days,
+        'leave_days': leave_days,
+        'overtime_hours': overtime_hours,
+        'basic_salary': basic_salary,
+        'earned_salary': earned_salary,
+        'overtime_amount': overtime_amount,
+        'bonus': bonus_val,
+        'gross_salary': gross_salary,
+        'absent_deduction': absent_deduction,
+        'other_deduction': other_ded_val,
+        'total_advance': outstanding_adv,
+        'advance_recovery': adv_recovery,
+        'net_payable': net_payable,
+    }
+
+
+@transaction.atomic
+def recalculate_salary_sheet(*, sheet: SalarySheet, bonus=None, other_deduction=None, manual_advance_recovery=None) -> SalarySheet:
+    locked = SalarySheet.objects.select_for_update(of=('self',)).select_related('worker').get(pk=sheet.pk)
+    if locked.status != 'DRAFT':
+        raise ValidationError('Only DRAFT salary sheets can be recalculated.')
+
+    comps = _compute_salary_components(
+        worker=locked.worker,
+        month=locked.month,
+        year=locked.year,
+        bonus=locked.bonus if bonus is None else bonus,
+        other_deduction=locked.other_deduction if other_deduction is None else other_deduction,
+        manual_advance_recovery=manual_advance_recovery,
+    )
+    for field, value in comps.items():
+        setattr(locked, field, value)
+    locked.save()
+    return locked
+
+
+@transaction.atomic
+def generate_salary_sheet(
+    *,
+    worker: Worker,
+    month: int,
+    year: int,
+    bonus=Decimal('0.00'),
+    other_deduction=Decimal('0.00'),
+    manual_advance_recovery=None,
+    piece_or_project_earned=None,
+    user=None,
+) -> SalarySheet:
+    if worker.status != 'ACTIVE':
+        raise ValidationError(f"Cannot generate salary sheet for inactive worker '{worker.name}'.")
+    if SalarySheet.objects.filter(worker=worker, month=month, year=year).exists():
+        raise ValidationError(f"Salary sheet for {worker.name} ({month:02d}/{year}) already exists.")
+
+    comps = _compute_salary_components(
+        worker=worker,
+        month=month,
+        year=year,
+        bonus=bonus,
+        other_deduction=other_deduction,
+        manual_advance_recovery=manual_advance_recovery,
+        piece_or_project_earned=piece_or_project_earned,
+    )
 
     sheet = SalarySheet.objects.create(
         worker=worker,
         month=month,
         year=year,
-        present_days=present_days,
-        absent_days=absent_days,
-        overtime_hours=overtime_hours,
-        basic_salary=basic_salary,
-        earned_salary=earned_salary,
-        overtime_amount=overtime_amount,
-        bonus=bonus_val,
-        absent_deduction=absent_deduction,
-        other_deduction=other_ded_val,
-        advance_recovery=quantize_money(adv_recovery),
-        net_payable=net_payable,
         status='DRAFT',
         created_by=user,
+        **comps,
     )
     return sheet
 

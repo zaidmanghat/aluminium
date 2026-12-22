@@ -33,6 +33,10 @@ class Income(BaseModel):
 
 
 class Expense(BaseModel):
+    EXPENSE_SCOPES = [
+        ('COMPANY', 'Company Expense'),
+        ('CUSTOMER', 'Customer Expense'),
+    ]
     PAYMENT_METHODS = [
         ('CASH', 'Cash'),
         ('BANK', 'Bank'),
@@ -41,11 +45,13 @@ class Expense(BaseModel):
     ]
 
     expense_date = models.DateField(db_index=True)
+    expense_scope = models.CharField(max_length=20, choices=EXPENSE_SCOPES, default='COMPANY', db_index=True)
     category = models.ForeignKey(ExpenseCategory, on_delete=models.PROTECT, related_name='expenses')
     amount = models.DecimalField(max_digits=14, decimal_places=2)
     paid_to = models.CharField(max_length=150, blank=True, default='')
     payment_method = models.CharField(max_length=20, choices=PAYMENT_METHODS, default='CASH')
     account = models.ForeignKey(Account, on_delete=models.PROTECT, related_name='expenses')
+    client = models.ForeignKey(Client, on_delete=models.PROTECT, null=True, blank=True, related_name='expenses')
     project = models.ForeignKey(Project, on_delete=models.SET_NULL, null=True, blank=True, related_name='expenses')
     reference = models.CharField(max_length=100, blank=True, default='')
     notes = models.TextField(blank=True, default='')

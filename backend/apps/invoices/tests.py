@@ -154,3 +154,28 @@ class Phase3And4SalesProjectsFinanceTests(APITestCase):
         self.assertEqual(prof.status_code, status.HTTP_200_OK)
         self.assertEqual(Decimal(str(prof.data['total_project_cost'])), Decimal('30000.00'))
         self.assertEqual(Decimal(str(prof.data['project_profit'])), Decimal('70000.00'))
+
+        # 8. Customer Expense vs Company Expense
+        cat_res = self.client.get('/api/v1/settings/expense-categories/?scope=CUSTOMER')
+        self.assertEqual(cat_res.status_code, status.HTTP_200_OK)
+        cat_names = {c['name'] for c in cat_res.data['results']}
+        self.assertTrue({'Transportation', 'Raw Material', 'Hardware', 'Glass'}.issubset(cat_names))
+
+        # Add a custom Customer Expense category
+        new_cat = self.client.post('/api/v1/settings/expense-categories/', {'name': 'Crane Hire', 'scope': 'CUSTOMER'})
+        self.assertEqual(new_cat.status_code, status.HTTP_201_CREATED)
+
+        # Record Customer Expense of 5,000 -> Bank drops from 270,000 to 265,000, Client balance rises from 30,000 to 35,000
+        cust_exp = self.client.post('/api/v1/finance/expenses/', {
+            'expense_date': date.today().isoformat(),
+            'expense_scope': 'CUSTOMER',
+            'client': self.client_id,
+            'category': new_cat.data['id'],
+            'amount': '5000.00',
+            'payment_method': 'BANK',
+            'account': self.account,
+            'notes': 'Site crane rental',
+        })
+        self.assertEqual(cust_exp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Account.objects.get(pk=self.account).current_balance, Decimal('265000.00'))
+        self.assertEqual(get_party_balance('CLIENT', self.client_id), Decimal('35000.00'))

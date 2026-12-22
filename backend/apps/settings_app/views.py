@@ -61,6 +61,7 @@ class ExpenseCategoryViewSet(viewsets.ModelViewSet):
     queryset = ExpenseCategory.objects.all()
     serializer_class = ExpenseCategorySerializer
     search_fields = ['name', 'description']
+    filterset_fields = ['scope']
 
     def get_permissions(self):
         if self.action in ('list', 'retrieve'):
@@ -69,7 +70,7 @@ class ExpenseCategoryViewSet(viewsets.ModelViewSet):
 
     def perform_create(self, serializer):
         obj = serializer.save(created_by=self.request.user)
-        log_audit(self.request.user, 'CREATE', 'ExpenseCategory', obj.id, after_data={'name': obj.name})
+        log_audit(self.request.user, 'CREATE', 'ExpenseCategory', obj.id, after_data={'name': obj.name, 'scope': obj.scope})
 
     def destroy(self, request, *args, **kwargs):
         obj = self.get_object()

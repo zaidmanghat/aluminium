@@ -88,7 +88,13 @@ class IncomeCategory(BaseModel):
 
 
 class ExpenseCategory(BaseModel):
+    SCOPE_CHOICES = [
+        ('COMPANY', 'Company Expense'),
+        ('CUSTOMER', 'Customer Expense'),
+    ]
+
     name = models.CharField(max_length=100, unique=True)
+    scope = models.CharField(max_length=20, choices=SCOPE_CHOICES, default='COMPANY', db_index=True)
     description = models.TextField(blank=True, default='')
     is_system = models.BooleanField(default=False)
 

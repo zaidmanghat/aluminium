@@ -18,5 +18,5 @@ class IncomeCategorySerializer(serializers.ModelSerializer):
 class ExpenseCategorySerializer(serializers.ModelSerializer):
     class Meta:
         model = ExpenseCategory
-        fields = ['id', 'name', 'description', 'is_system', 'created_at']
+        fields = ['id', 'name', 'scope', 'description', 'is_system', 'created_at']
         read_only_fields = ['id', 'is_system', 'created_at']

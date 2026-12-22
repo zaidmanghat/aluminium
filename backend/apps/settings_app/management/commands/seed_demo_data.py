@@ -74,7 +74,10 @@ class Command(BaseCommand):
             'Rent', 'Tools and Machinery', 'Repair and Maintenance', 'Site Expenses',
             'Food/Tea', 'Marketing', 'Miscellaneous',
         ]:
-            ExpenseCategory.objects.get_or_create(name=name, defaults={'is_system': name in ('Raw Material Purchase', 'Salaries')})
+            ExpenseCategory.objects.get_or_create(name=name, defaults={'scope': 'COMPANY', 'is_system': name in ('Raw Material Purchase', 'Salaries')})
+
+        for name in ['Transportation', 'Raw Material', 'Hardware', 'Glass']:
+            ExpenseCategory.objects.get_or_create(name=name, defaults={'scope': 'CUSTOMER', 'is_system': False})
 
         if Account.objects.exists():
             self.stdout.write(self.style.WARNING('Demo data already seeded. Skipping transactional records.'))

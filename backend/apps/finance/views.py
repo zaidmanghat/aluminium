@@ -33,11 +33,11 @@ class IncomeViewSet(viewsets.ModelViewSet):
 
 
 class ExpenseViewSet(viewsets.ModelViewSet):
-    queryset = Expense.objects.select_related('category', 'account', 'project').all()
+    queryset = Expense.objects.select_related('category', 'account', 'client', 'project').all()
     serializer_class = ExpenseSerializer
     permission_classes = [has_role_permission('expenses')]
-    filterset_fields = ['category', 'account', 'project', 'payment_method', 'is_recurring', 'source_type']
-    search_fields = ['paid_to', 'reference', 'notes', 'category__name']
+    filterset_fields = ['category', 'account', 'client', 'project', 'payment_method', 'is_recurring', 'source_type', 'expense_scope']
+    search_fields = ['paid_to', 'reference', 'notes', 'category__name', 'client__name']
     http_method_names = ['get', 'post', 'head', 'options']
 
     def get_queryset(self):

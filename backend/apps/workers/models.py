@@ -95,16 +95,20 @@ class SalarySheet(BaseModel):
     month = models.PositiveSmallIntegerField()  # 1-12
     year = models.PositiveIntegerField()
 
+    total_working_days = models.PositiveSmallIntegerField(default=30)
     present_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
     absent_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
+    leave_days = models.DecimalField(max_digits=5, decimal_places=1, default=Decimal('0.0'))
     overtime_hours = models.DecimalField(max_digits=6, decimal_places=2, default=Decimal('0.00'))
 
     basic_salary = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     earned_salary = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     overtime_amount = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     bonus = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    gross_salary = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     absent_deduction = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     other_deduction = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
+    total_advance = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     advance_recovery = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
     net_payable = models.DecimalField(max_digits=14, decimal_places=2, default=Decimal('0.00'))
 

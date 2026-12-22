@@ -17,8 +17,9 @@ import { useDispatch } from 'react-redux';
 import PageHeader from '../../components/common/PageHeader';
 import DataTable from '../../components/common/DataTable';
 import StatusBadge from '../../components/common/StatusBadge';
-import { useGetIncomesQuery, useCreateIncomeMutation } from '../sales/salesApi';
+import { useGetIncomesQuery, useCreateIncomeMutation, useCreatePaymentMutation, useGetInvoicesQuery } from '../sales/salesApi';
 import { useGetIncomeCategoriesQuery } from '../settings/settingsApi';
+import { useGetClientsQuery } from '../clients/clientsApi';
 import { useGetAccountsQuery } from './accountsApi';
 import { formatDate, formatPKR, todayISO, extractApiError } from '../../utils/formatters';
 import { exportToExcel } from '../../utils/exportUtils';
@@ -28,23 +29,74 @@ export default function IncomePage() {
   const dispatch = useDispatch();
   const [openAdd, setOpenAdd] = useState(false);
   const [form, setForm] = useState({
-    income_date: todayISO(), category: '', amount: '', payment_method: 'CASH', account: '', reference: '', notes: '',
+    income_date: todayISO(), category: '', client: '', invoice_id: '', amount: '', payment_method: 'CASH', account: '', reference: '', notes: '',
   });
 
   const { data, isLoading } = useGetIncomesQuery({ page_size: 100 });
   const { data: cats } = useGetIncomeCategoriesQuery({ page_size: 100 });
+  const { data: clientsData } = useGetClientsQuery({ page_size: 200 });
   const { data: accounts } = useGetAccountsQuery({ page_size: 50 });
-  const [createIncome, { isLoading: saving }] = useCreateIncomeMutation();
 
+  const selectedCategory = (cats?.results || []).find((c) => String(c.id) === String(form.category));
+  const isCustomerPayment = (selectedCategory?.name || '').trim().toLowerCase() === 'customer payments';
+
+  const { data: invoicesData } = useGetInvoicesQuery(
+    form.client ? { client: form.client, page_size: 50 } : { page_size: 50 },
+    { skip: !isCustomerPayment || !form.client }
+  );
+
+  const [createIncome, { isLoading: savingIncome }] = useCreateIncomeMutation();
+  const [createPayment, { isLoading: savingPayment }] = useCreatePaymentMutation();
+
+  const saving = savingIncome || savingPayment;
   const rows = data?.results || [];
+  const clients = clientsData?.results || [];
+  const unpaidInvoices = (invoicesData?.results || []).filter((i) => ['UNPAID', 'PARTIALLY_PAID'].includes(i.status));
+
+  const resetForm = () => {
+    setForm({
+      income_date: todayISO(), category: '', client: '', invoice_id: '', amount: '', payment_method: 'CASH', account: '', reference: '', notes: '',
+    });
+  };
 
   const handleSave = async (e) => {
     e.preventDefault();
     try {
-      await createIncome(form).unwrap();
-      dispatch(showToast({ message: 'Income recorded & account updated.' }));
+      if (isCustomerPayment) {
+        await createPayment({
+          payment_type: 'CUSTOMER_RECEIPT',
+          payment_date: form.income_date,
+          client: form.client,
+          amount: form.amount,
+          payment_method: form.payment_method,
+          account: form.account,
+          reference: form.reference,
+          notes: form.notes,
+          allocations: form.invoice_id
+            ? [{
+                invoice: form.invoice_id,
+                allocated_amount: Math.min(
+                  Number(form.amount),
+                  Number(unpaidInvoices.find((i) => String(i.id) === String(form.invoice_id))?.remaining_amount || form.amount)
+                ),
+              }]
+            : [],
+        }).unwrap();
+        dispatch(showToast({ message: 'Customer payment recorded! Client ledger & account updated.' }));
+      } else {
+        await createIncome({
+          income_date: form.income_date,
+          category: form.category,
+          amount: form.amount,
+          payment_method: form.payment_method,
+          account: form.account,
+          reference: form.reference,
+          notes: form.notes,
+        }).unwrap();
+        dispatch(showToast({ message: 'Income recorded & account updated.' }));
+      }
       setOpenAdd(false);
-      setForm({ income_date: todayISO(), category: '', amount: '', payment_method: 'CASH', account: '', reference: '', notes: '' });
+      resetForm();
     } catch (err) {
       dispatch(showToast({ message: extractApiError(err), severity: 'error' }));
     }
@@ -98,13 +150,51 @@ export default function IncomePage() {
 
       <Dialog open={openAdd} onClose={() => setOpenAdd(false)} maxWidth="sm" fullWidth>
         <form onSubmit={handleSave}>
-          <DialogTitle>Record Other / Scrap Income</DialogTitle>
+          <DialogTitle>{isCustomerPayment ? 'Record Customer Payment' : 'Record Other / Scrap Income'}</DialogTitle>
           <DialogContent>
             <Stack spacing={2} sx={{ mt: 1 }}>
               <TextField label="Date" type="date" InputLabelProps={{ shrink: true }} required value={form.income_date} onChange={(e) => setForm({ ...form, income_date: e.target.value })} />
-              <TextField select required label="Category" value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })}>
+              <TextField
+                select
+                required
+                label="Category"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value, client: '', invoice_id: '' })}
+              >
                 {(cats?.results || []).map((c) => <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>)}
               </TextField>
+              {isCustomerPayment && (
+                <>
+                  <TextField
+                    select
+                    required
+                    label="Select Customer"
+                    value={form.client}
+                    onChange={(e) => setForm({ ...form, client: e.target.value, invoice_id: '' })}
+                  >
+                    {clients.map((c) => (
+                      <MenuItem key={c.id} value={c.id}>
+                        {c.name}{c.company_name ? ` — ${c.company_name}` : ''} (Bal: {formatPKR(c.current_balance)})
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                  {form.client && (
+                    <TextField
+                      select
+                      label="Allocate to Invoice (Optional)"
+                      value={form.invoice_id}
+                      onChange={(e) => setForm({ ...form, invoice_id: e.target.value })}
+                    >
+                      <MenuItem value="">Unallocated / Advance Payment</MenuItem>
+                      {unpaidInvoices.map((inv) => (
+                        <MenuItem key={inv.id} value={inv.id}>
+                          {inv.invoice_number} — Due: {formatPKR(inv.remaining_amount)}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  )}
+                </>
+              )}
               <TextField label="Amount (PKR)" type="number" inputProps={{ step: '0.01', min: '0.01' }} required value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
               <TextField select required label="Deposit Account" value={form.account} onChange={(e) => setForm({ ...form, account: e.target.value })}>
                 {(accounts?.results || []).map((a) => <MenuItem key={a.id} value={a.id}>{a.name}</MenuItem>)}

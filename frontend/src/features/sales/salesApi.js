@@ -114,7 +114,7 @@ export const salesApi = baseApi.injectEndpoints({
     }),
     createExpense: builder.mutation({
       query: (body) => ({ url: '/finance/expenses/', method: 'POST', body }),
-      invalidatesTags: ['Expense', 'Account', 'AccountTransaction', 'CashBook', 'Project', 'Dashboard'],
+      invalidatesTags: ['Expense', 'Account', 'AccountTransaction', 'CashBook', 'Project', 'Client', 'ClientLedger', 'Dashboard'],
     }),
   }),
 });
