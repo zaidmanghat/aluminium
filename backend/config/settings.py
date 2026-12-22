@@ -1,14 +1,22 @@
 import os
 from datetime import timedelta
 from pathlib import Path
+import dj_database_url
 from dotenv import load_dotenv
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / '.env')
 
-SECRET_KEY = os.getenv('SECRET_KEY', 'django-insecure-change-me')
+SECRET_KEY = (
+    (os.getenv('SECRET_KEY') or os.getenv('API__KEY') or '').strip()
+    or 'aluworks-fallback-secret-key-change-in-production'
+)
 DEBUG = os.getenv('DEBUG', 'True').lower() in ('true', '1', 'yes')
-ALLOWED_HOSTS = [h.strip() for h in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1').split(',') if h.strip()]
+ALLOWED_HOSTS = [
+    h.strip()
+    for h in os.getenv('ALLOWED_HOSTS', 'localhost,127.0.0.1,.vercel.app').split(',')
+    if h.strip()
+]
 
 INSTALLED_APPS = [
     'django.contrib.admin',
@@ -76,16 +84,26 @@ TEMPLATES = [
 WSGI_APPLICATION = 'config.wsgi.application'
 ASGI_APPLICATION = 'config.asgi.application'
 
-DATABASES = {
-    'default': {
-        'ENGINE': 'django.db.backends.postgresql',
-        'NAME': os.getenv('DB_NAME', 'aluworks_db'),
-        'USER': os.getenv('DB_USER', 'aluworks'),
-        'PASSWORD': os.getenv('DB_PASSWORD', ''),
-        'HOST': os.getenv('DB_HOST', 'localhost'),
-        'PORT': os.getenv('DB_PORT', '5433'),
+DATABASE_URL = os.getenv('DATABASE_URL', '').strip()
+if DATABASE_URL:
+    DATABASES = {
+        'default': dj_database_url.parse(
+            DATABASE_URL,
+            conn_max_age=0,
+            ssl_require=os.getenv('DB_SSL_REQUIRE', 'True').lower() in ('true', '1', 'yes'),
+        )
     }
-}
+else:
+    DATABASES = {
+        'default': {
+            'ENGINE': 'django.db.backends.postgresql',
+            'NAME': os.getenv('DB_NAME', 'aluworks_db'),
+            'USER': os.getenv('DB_USER', 'aluworks'),
+            'PASSWORD': os.getenv('DB_PASSWORD', ''),
+            'HOST': os.getenv('DB_HOST', 'localhost'),
+            'PORT': os.getenv('DB_PORT', '5433'),
+        }
+    }
 
 AUTH_USER_MODEL = 'accounts_auth.User'
 
@@ -103,15 +121,61 @@ USE_TZ = True
 
 STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
+WHITENOISE_USE_FINDERS = True
 MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
-CORS_ALLOWED_ORIGINS = [
-    o.strip() for o in os.getenv('CORS_ALLOWED_ORIGINS', 'http://localhost:5173,http://127.0.0.1:5173').split(',') if o.strip()
-]
+from urllib.parse import urlparse
+
+
+def _normalize_origin(raw: str) -> str:
+    val = raw.strip().rstrip('/')
+    if not val:
+        return ''
+    if '://' not in val:
+        val = f'https://{val}'
+    parsed = urlparse(val)
+    if parsed.scheme and parsed.netloc:
+        return f'{parsed.scheme}://{parsed.netloc}'
+    return ''
+
+
+FRONTEND_URL = _normalize_origin(os.getenv('FRONTEND_URL', 'https://aluminium-tau.vercel.app'))
+
+CORS_ALLOWED_ORIGINS = list(
+    dict.fromkeys(
+        filter(
+            None,
+            [
+                _normalize_origin(o)
+                for o in os.getenv(
+                    'CORS_ALLOWED_ORIGINS',
+                    'http://localhost:5173,http://127.0.0.1:5173,https://aluminium-tau.vercel.app',
+                ).split(',')
+            ]
+            + [FRONTEND_URL, 'https://aluminium-tau.vercel.app'],
+        )
+    )
+)
+if os.getenv('CORS_ALLOW_VERCEL_ORIGINS', 'True').lower() in ('true', '1', 'yes'):
+    CORS_ALLOWED_ORIGIN_REGEXES = [r'^https://.*\.vercel\.app$']
 CORS_ALLOW_CREDENTIALS = True
+
+CSRF_TRUSTED_ORIGINS = list(
+    dict.fromkeys(
+        filter(
+            None,
+            [
+                o.strip().rstrip('/')
+                for o in os.getenv('CSRF_TRUSTED_ORIGINS', 'https://*.vercel.app,https://aluminium-tau.vercel.app').split(',')
+                if o.strip()
+            ]
+            + CORS_ALLOWED_ORIGINS,
+        )
+    )
+)
 
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (

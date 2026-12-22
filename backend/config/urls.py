@@ -1,10 +1,25 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.contrib import admin
+from django.db import connection
+from django.http import JsonResponse
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularRedocView, SpectacularSwaggerView
 
+
+def health_check(request):
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute('SELECT 1')
+        db_status = 'connected'
+    except Exception as exc:
+        return JsonResponse({'status': 'error', 'database': str(exc)}, status=500)
+    return JsonResponse({'status': 'ok', 'service': 'AluWorks Manager API', 'database': db_status})
+
+
 urlpatterns = [
+    path('', health_check, name='root-health'),
+    path('api/v1/health/', health_check, name='api-health'),
     path('admin/', admin.site.urls),
     path('api/v1/schema/', SpectacularAPIView.as_view(), name='schema'),
     path('api/v1/docs/', SpectacularSwaggerView.as_view(url_name='schema'), name='swagger-ui'),
