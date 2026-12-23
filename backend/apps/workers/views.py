@@ -1,6 +1,7 @@
 import calendar
 from datetime import date
 from decimal import Decimal
+from django.db import DatabaseError
 from django.db.models import Sum
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
@@ -133,27 +134,42 @@ class AttendanceViewSet(viewsets.ModelViewSet):
                 {'detail': f"Cannot mark attendance for inactive worker '{worker.name}'."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        raw_date = request.data.get('attendance_date')
+        if not raw_date:
+            return Response({'detail': 'attendance_date is required.'}, status=status.HTTP_400_BAD_REQUEST)
+        try:
+            att_date = raw_date if isinstance(raw_date, date) else date.fromisoformat(str(raw_date))
+        except ValueError:
+            return Response({'detail': 'Invalid attendance_date format. Use YYYY-MM-DD.'}, status=status.HTTP_400_BAD_REQUEST)
+
         # Upsert attendance for (worker, attendance_date)
         obj, created = Attendance.objects.update_or_create(
             worker_id=worker.id,
-            attendance_date=request.data['attendance_date'],
+            attendance_date=att_date,
             defaults={
                 'status': request.data.get('status', 'PRESENT'),
-                'overtime_hours': request.data.get('overtime_hours', Decimal('0.00')),
+                'overtime_hours': request.data.get('overtime_hours') or Decimal('0.00'),
                 'project_id': request.data.get('project') or None,
                 'notes': request.data.get('notes', ''),
                 'created_by': request.user,
             },
         )
-        att_date = obj.attendance_date if isinstance(obj.attendance_date, date) else date.fromisoformat(str(obj.attendance_date))
-        draft_sheet = SalarySheet.objects.filter(
-            worker=worker,
-            month=att_date.month,
-            year=att_date.year,
-            status='DRAFT',
-        ).first()
-        if draft_sheet:
-            recalculate_salary_sheet(sheet=draft_sheet)
+        try:
+            draft_sheet = (
+                SalarySheet.objects.only('id')
+                .filter(
+                    worker=worker,
+                    month=att_date.month,
+                    year=att_date.year,
+                    status='DRAFT',
+                )
+                .first()
+            )
+            if draft_sheet:
+                recalculate_salary_sheet(sheet=draft_sheet)
+        except DatabaseError:
+            # Do not block attendance marking if SalarySheet migrations are still pending in an environment
+            pass
         return Response(AttendanceSerializer(obj).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)
 
     @action(detail=False, methods=['get'], url_path='monthly')

@@ -2,7 +2,7 @@ import calendar
 from datetime import date
 from decimal import Decimal
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import DatabaseError, transaction
 
 from apps.cash_accounts.services import record_account_transaction
 from apps.finance.models import Expense
@@ -67,14 +67,21 @@ def give_worker_advance(*, worker: Worker, advance_date: date, amount, account, 
     log_audit(user, 'WORKER_ADVANCE', 'Worker', worker.id, after_data={'amount': str(amt)})
 
     # If a DRAFT salary sheet already exists for this advance's month/year, recalculate it so the advance is reflected
-    draft_sheet = SalarySheet.objects.filter(
-        worker=worker,
-        month=advance_date.month,
-        year=advance_date.year,
-        status='DRAFT',
-    ).first()
-    if draft_sheet:
-        recalculate_salary_sheet(sheet=draft_sheet)
+    try:
+        draft_sheet = (
+            SalarySheet.objects.only('id')
+            .filter(
+                worker=worker,
+                month=advance_date.month,
+                year=advance_date.year,
+                status='DRAFT',
+            )
+            .first()
+        )
+        if draft_sheet:
+            recalculate_salary_sheet(sheet=draft_sheet)
+    except DatabaseError:
+        pass
 
     return adv
 
