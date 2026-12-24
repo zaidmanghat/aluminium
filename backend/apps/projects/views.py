@@ -15,6 +15,7 @@ from .services import (
     create_project,
     create_quotation,
     get_project_profitability,
+    update_quotation,
 )
 
 
@@ -31,6 +32,20 @@ class QuotationViewSet(viewsets.ModelViewSet):
         items_data = serializer.validated_data.pop('items')
         quotation = create_quotation(validated_data=serializer.validated_data, items_data=items_data, user=request.user)
         return Response(self.get_serializer(quotation).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        partial = kwargs.pop('partial', False)
+        instance = self.get_object()
+        serializer = self.get_serializer(instance, data=request.data, partial=partial)
+        serializer.is_valid(raise_exception=True)
+        items_data = serializer.validated_data.pop('items', None)
+        quotation = update_quotation(
+            quotation=instance,
+            validated_data=serializer.validated_data,
+            items_data=items_data,
+            user=request.user,
+        )
+        return Response(self.get_serializer(quotation).data)
 
     @action(detail=True, methods=['post'], url_path='convert-to-project')
     def convert_to_project(self, request, pk=None):

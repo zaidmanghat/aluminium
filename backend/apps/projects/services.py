@@ -54,6 +54,48 @@ def create_quotation(*, validated_data, items_data, user) -> Quotation:
 
 
 @transaction.atomic
+def update_quotation(*, quotation: Quotation, validated_data, items_data=None, user=None) -> Quotation:
+    locked = Quotation.objects.select_for_update().get(pk=quotation.pk)
+    if locked.status == 'CONVERTED':
+        raise ValidationError('Converted quotations cannot be modified.')
+
+    for field in ('client', 'quotation_date', 'valid_until', 'project_type', 'site_address', 'terms', 'notes', 'status'):
+        if field in validated_data:
+            setattr(locked, field, validated_data[field])
+
+    if items_data is not None:
+        if not items_data:
+            raise ValidationError('At least one quotation item is required.')
+        locked.items.all().delete()
+        subtotal = Decimal('0.00')
+        for item in items_data:
+            qty = quantize_money(item.get('quantity', 1))
+            rate = quantize_money(item.get('unit_rate', 0))
+            amt = quantize_money(qty * rate)
+            subtotal += amt
+            QuotationItem.objects.create(
+                quotation=locked,
+                item_type=item['item_type'],
+                width=quantize_money(item.get('width', 0)),
+                height=quantize_money(item.get('height', 0)),
+                quantity=qty,
+                colour=item.get('colour', ''),
+                glass_type=item.get('glass_type', ''),
+                unit_rate=rate,
+                total_amount=amt,
+            )
+        locked.subtotal = quantize_money(subtotal)
+
+    discount = quantize_money(validated_data.get('discount', locked.discount))
+    locked.discount = discount
+    locked.total_amount = quantize_money(max(Decimal('0.00'), locked.subtotal - discount))
+    locked.save()
+
+    log_audit(user, 'UPDATE', 'Quotation', locked.id, after_data={'quotation_number': locked.quotation_number, 'total': str(locked.total_amount)})
+    return locked
+
+
+@transaction.atomic
 def convert_quotation_to_project(*, quotation: Quotation, user) -> Project:
     locked = Quotation.objects.select_for_update().get(pk=quotation.pk)
     if locked.status == 'CONVERTED' or hasattr(locked, 'project') and Project.objects.filter(quotation=locked).exists():

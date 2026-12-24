@@ -61,6 +61,17 @@ class Phase3And4SalesProjectsFinanceTests(APITestCase):
         self.assertEqual(q.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Decimal(str(q.data['total_amount'])), Decimal('100000.00'))
 
+        # Modify Quotation (add second door/window item, then update back)
+        q_upd = self.client.patch(f"/api/v1/quotations/{q.data['id']}/", {
+            'items': [
+                {'item_type': 'Sliding Window', 'width': '6', 'height': '5', 'quantity': '2', 'unit_rate': '50000.00'},
+                {'item_type': 'Swing Door', 'width': '4', 'height': '8', 'quantity': '1', 'unit_rate': '25000.00'},
+            ],
+        }, format='json')
+        self.assertEqual(q_upd.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(q_upd.data['items']), 2)
+        self.assertEqual(Decimal(str(q_upd.data['total_amount'])), Decimal('125000.00'))
+
         # 2. Convert Quotation to Project -> Client balance MUST remain 0 (no duplicate financial entry)
         proj = self.client.post(f"/api/v1/quotations/{q.data['id']}/convert-to-project/")
         self.assertEqual(proj.status_code, status.HTTP_201_CREATED)

@@ -11,6 +11,10 @@ export const salesApi = baseApi.injectEndpoints({
       query: (body) => ({ url: '/quotations/', method: 'POST', body }),
       invalidatesTags: ['Quotation'],
     }),
+    updateQuotation: builder.mutation({
+      query: ({ id, ...body }) => ({ url: `/quotations/${id}/`, method: 'PATCH', body }),
+      invalidatesTags: ['Quotation'],
+    }),
     convertQuotationToProject: builder.mutation({
       query: (id) => ({ url: `/quotations/${id}/convert-to-project/`, method: 'POST' }),
       invalidatesTags: ['Quotation', 'Project', 'Dashboard'],
@@ -122,6 +126,7 @@ export const salesApi = baseApi.injectEndpoints({
 export const {
   useGetQuotationsQuery,
   useCreateQuotationMutation,
+  useUpdateQuotationMutation,
   useConvertQuotationToProjectMutation,
   useGetProjectsQuery,
   useGetProjectQuery,
